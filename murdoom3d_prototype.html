@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Murdoom 3D — Prototype</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090b0d;color:#f4ead8;font-family:system-ui,Arial}
+#game{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:2px 2px #17110c}
+.panel{position:absolute;background:#111a;border:1px solid #d5b77b88;padding:9px 12px;border-radius:4px;backdrop-filter:blur(3px);font-weight:800;letter-spacing:.04em}
+#stats{left:12px;top:12px}#weapon{right:12px;top:12px;text-align:right}#hint{left:50%;top:12px;transform:translateX(-50%);font-size:12px;color:#dfc99e}
+#crosshair{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%)}
+#crosshair:before,#crosshair:after{content:"";position:absolute;background:#f6e8bd;box-shadow:0 0 4px #000}
+#crosshair:before{width:2px;height:18px;left:8px}#crosshair:after{height:2px;width:18px;top:8px}
+#message{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);font-weight:900;font-size:clamp(18px,4vw,30px);color:#ffd27d;white-space:nowrap}
+#start{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(#090b0dcc,#090b0df2);z-index:5}
+#card{width:min(92vw,480px);padding:26px;background:#1a1b19;border:2px solid #9c7951;border-radius:8px;box-shadow:0 12px 50px #000;text-align:center}
+h1{font-size:clamp(38px,9vw,64px);line-height:1;margin:0;color:#e6b96f;letter-spacing:.05em}#card p{color:#d2c5ad;line-height:1.5}
+button{border:0;border-radius:5px;background:#b65d32;color:#fff4df;font-weight:900;font-size:18px;padding:13px 22px;cursor:pointer}
+#touch{display:none;position:fixed;inset:0;pointer-events:none;z-index:3}
+#stick{position:absolute;left:22px;bottom:28px;width:122px;height:122px;border-radius:50%;background:#ddd2b322;border:2px solid #e6d5aa77;pointer-events:auto;touch-action:none}
+#nub{position:absolute;width:48px;height:48px;left:35px;top:35px;border-radius:50%;background:#e6d5aa99;border:2px solid #fff2}
+#fire{position:absolute;right:26px;bottom:35px;width:82px;height:82px;border-radius:50%;background:#b65d32bb;border:2px solid #f3c98c;pointer-events:auto;touch-action:none}
+#jump{position:absolute;right:120px;bottom:30px;width:60px;height:60px;border-radius:50%;font-size:12px;background:#7a765abb;pointer-events:auto;touch-action:none}
+#look{position:absolute;right:0;top:18%;width:52%;height:58%;pointer-events:auto;touch-action:none}
+@media(pointer:coarse){#touch{display:block}#hint{display:none}}
+@media(pointer:fine){#hint{display:block}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div id="stats" class="panel">♥ <span id="hp">100</span> &nbsp; УБИЙСТВА <span id="kills">0</span></div>
+ <div id="weapon" class="panel">КОМКИ ШЕРСТИ<br><small>∞</small></div>
+ <div id="hint" class="panel">WASD — движение · мышь — обзор · ЛКМ — атака · Esc — курсор</div>
+ <div id="crosshair"></div><div id="message">УНИЧТОЖЬ ТАРАКАНОВ!</div>
+</div>
+<div id="touch"><div id="stick"><div id="nub"></div></div><div id="look"></div><button id="jump">ПРЫЖОК</button><button id="fire">АТАКА</button></div>
+<div id="start"><div id="card"><h1>MURDOOM</h1><p>Кошачий кошмар в обычной хрущёвке.<br>Кухня заражена. Тараканы мутировали.<br><b>Кот, пора навести порядок.</b></p><p style="font-size:13px">Прототип 3D · Three.js · Modern Retro</p><button id="begin">НАЧАТЬ ЗАЧИСТКУ</button><p style="font-size:11px">Для компьютера: WASD + мышь. Для телефона: джойстик + область справа для обзора.</p></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js';
+
+const root=document.querySelector('#game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x171b1b); scene.fog=new THREE.Fog(0x171b1b,8,27);
+const camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.08,70); camera.position.set(0,1.58,5.5);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5)); renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.15;
+root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xb9c4c0,0x30231b,1.35));
+const lamp=new THREE.PointLight(0xffd49a,32,17,1.8); lamp.position.set(0,3.55,-1); lamp.castShadow=true; scene.add(lamp);
+const fill=new THREE.PointLight(0x8aa6aa,8,12); fill.position.set(-4,2,2); scene.add(fill);
+const mat=(c,r=.85,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const wall=mat(0x8b8068), tile=mat(0x777d70), floorMat=mat(0x625e50), wood=mat(0x694b32), dark=mat(0x292a25), white=mat(0xc8c3ad), red=mat(0x8c3324), metal=mat(0x6d7777,.35,.55);
+function box(w,h,d,x,y,z,material,cast=true){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y,z);o.castShadow=cast;o.receiveShadow=true;scene.add(o);return o}
+box(18,.2,18,0,-.12,-2,floorMat);
+box(18,.2,18,0,4.1,-2,wall,false);
+box(18,4,.2,0,2,-11,wall);box(18,4,.2,0,2,7,wall);box(.2,4,18,-9,2,-2,wall);box(.2,4,18,9,2,-2,wall);
+// tiled backsplash and skirting
+box(17,1.15,.08,0,2.1,-10.86,tile,false);
+for(let x=-8.5;x<9;x+=1)box(.025,1.1,.015,x,2.1,-10.8,mat(0x4c554e),false);
+box(18,.22,.12,0,.12,-10.82,wood,false);
+for(let x=-8;x<9;x+=2)box(.04,3.8,.04,x,2,-10.7,mat(0x6e6658),false);
+// cabinets left, kitchen counter, fridge
+for(let z=-8;z<=3;z+=2.2){box(1.05,1.25,1.7,-7.65,.85,z,wood);box(1.08,.08,1.74,-7.65,1.52,z,white);box(.06,.22,.06,-7.65,1.15,z+.82,metal)}
+box(2.2,2.8,1.8,7.3,1.4,-7.5,white);box(2.24,.12,1.84,7.3,2.85,-7.5,metal);
+box(2.15,.035,.04,7.3,1.6,-6.58,metal);
+box(2.5,.9,1.4,1.2,.45,-8.7,wood);box(2.6,.12,1.5,1.2,.96,-8.7,white);
+for(const x of [.3,2.1])for(const z of [-9.2,-8.2])box(.12,.9,.12,x,.45,z,dark);
+box(1.8,.9,.9,-2,.45,-3,wood);box(1.9,.12,1,-2,.96,-3,wood);
+for(const x of [-2.7,-1.3])for(const z of [-3.35,-2.65])box(.09,.9,.09,x,.45,z,dark);
+// stove and sink
+box(1.7,.12,1.2,-7,1.65,-5.7,metal);for(const x of [-7.5,-6.6])for(const z of [-6,-5.4]){const ring=new THREE.Mesh(new THREE.TorusGeometry(.22,.045,6,16),dark);ring.rotation.x=Math.PI/2;ring.position.set(x,1.74,z);scene.add(ring)}
+box(.9,.08,.8,-7,1.74,-2.8,metal);
+// window
+box(2.4,1.8,.12,0,2.8,-10.75,mat(0x273b42,.3));box(2.15,1.55,.04,0,2.8,-10.65,mat(0x526d73,.3));
+box(.08,1.7,.08,0,2.8,-10.58,white,false);box(2.2,.08,.08,0,2.8,-10.58,white,false);
+// overhead lamp
+const bulb=new THREE.Mesh(new THREE.SphereGeometry(.16,8,6),mat(0xffe2a2,.3));bulb.position.set(0,3.75,-1);scene.add(bulb);
+const obstacles=[{x:-7.65,z:0,w:1.5,d:16},{x:7.3,z:-7.5,w:2.4,d:2.2},{x:1.2,z:-8.7,w:2.8,d:1.8},{x:-2,z:-3,w:2.1,d:1.5}];
+const player={hp:100,kills:0,yaw:0,pitch:0,speed:4.2,vy:0,onGround:true};
+const keys={};let started=false,dead=false,last=performance.now(),fireCooldown=0;
+function makeRoach(x,z,scale=1){const g=new THREE.Group();const shell=mat(0x4b2718,.58),belly=mat(0x9a5c2c),leg=mat(0x2a1c16),eye=mat(0xe5a34d,.25);
+const body=new THREE.Mesh(new THREE.SphereGeometry(.32*scale,8,6),shell);body.scale.set(1.25,.48,1.7);body.position.y=.24*scale;body.castShadow=true;g.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.15*scale,8,6),belly);head.position.set(0,.22*scale,-.43*scale);g.add(head);
+for(const side of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.045*scale,6,5),eye);e.position.set(side*.1,.28*scale,-.53*scale);g.add(e);
+for(let i=0;i<3;i++){const l=new THREE.Mesh(new THREE.CylinderGeometry(.025*scale,.018*scale,.42*scale,5),leg);l.position.set(side*.24*scale,.12*scale,(i-1)*.23*scale);l.rotation.z=side*.8; l.rotation.x=.4;g.add(l)}
+const a=new THREE.Mesh(new THREE.CylinderGeometry(.012,.008,.38*scale,5),leg);a.position.set(side*.09,.36*scale,-.68*scale);a.rotation.x=-.8;a.rotation.z=side*.25;g.add(a)}
+g.position.set(x,0,z);scene.add(g);return {group:g,hp:3,speed:1.05+Math.random()*.35,alive:true,phase:Math.random()*6};}
+const roaches=[makeRoach(-4,-5,1.15),makeRoach(4,-2,1),makeRoach(-5,3,.9),makeRoach(3,3,1.2),makeRoach(0,-7,.85)];
+const raycaster=new THREE.Raycaster();const projectiles=[];
+function shoot(){if(!started||dead||fireCooldown>0)return;fireCooldown=.32;const dir=new THREE.Vector3();camera.getWorldDirection(dir);raycaster.set(camera.position,dir);raycaster.far=14;
+const targets=roaches.filter(r=>r.alive).map(r=>({r,d:r.group.position.distanceTo(camera.position)})).sort((a,b)=>a.d-b.d);
+let hit=null;for(const t of targets){const p=t.r.group.position.clone().add(new THREE.Vector3(0,.25,0));if(raycaster.ray.distanceToPoint(p)<.48&&raycaster.ray.direction.dot(p.sub(camera.position))>0){hit=t.r;break}}
+if(hit){hit.hp--;hit.group.scale.setScalar(.9+Math.random()*.18);if(hit.hp<=0){hit.alive=false;scene.remove(hit.group);player.kills++;document.querySelector('#kills').textContent=player.kills;show('МИНУС ОДИН ТАРАКАН');}}
+const puff=new THREE.Mesh(new THREE.SphereGeometry(.09,6,5),mat(0xd8c6a1));const d=new THREE.Vector3();camera.getWorldDirection(d);puff.position.copy(camera.position).addScaledVector(d,1.1);scene.add(puff);projectiles.push({mesh:puff,life:.12});}
+function show(t){const el=document.querySelector('#message');el.textContent=t;el.style.opacity=1;clearTimeout(show.timer);show.timer=setTimeout(()=>el.style.opacity=0,950)}
+function damage(n){player.hp=Math.max(0,player.hp-n);document.querySelector('#hp').textContent=player.hp;if(!player.hp){dead=true;show('КОТ ПАЛ. ПЕРЕЗАГРУЗИ УРОВЕНЬ.');document.querySelector('#begin').textContent='ЗАНОВО';document.querySelector('#start').style.display='grid'}}
+function blocked(x,z){if(Math.abs(x)>8.35||z>6.25||z< -10.25)return true;return obstacles.some(o=>Math.abs(x-o.x)<o.w/2+.32&&Math.abs(z-o.z)<o.d/2+.32)}
+function move(dt){const forward=new THREE.Vector3(-Math.sin(player.yaw),0,-Math.cos(player.yaw));const right=new THREE.Vector3(Math.cos(player.yaw),0,-Math.sin(player.yaw));let dx=0,dz=0;
+if(keys.KeyW||keys.ArrowUp){dx+=forward.x;dz+=forward.z}if(keys.KeyS||keys.ArrowDown){dx-=forward.x;dz-=forward.z}if(keys.KeyA){dx-=right.x;dz-=right.z}if(keys.KeyD){dx+=right.x;dz+=right.z}
+if(touchMove.x||touchMove.y){dx+=right.x*touchMove.x+forward.x*(-touchMove.y);dz+=right.z*touchMove.x+forward.z*(-touchMove.y)}
+const len=Math.hypot(dx,dz)||1;dx=dx/len*player.speed*dt;dz=dz/len*player.speed*dt;
+if(!blocked(camera.position.x+dx,camera.position.z))camera.position.x+=dx;if(!blocked(camera.position.x,camera.position.z+dz))camera.position.z+=dz;
+camera.rotation.order='YXZ';camera.rotation.y=player.yaw;camera.rotation.x=player.pitch;
+}
+const touchMove={x:0,y:0};let stickId=null,lookId=null,lastLook={x:0,y:0};
+const stick=document.querySelector('#stick'),nub=document.querySelector('#nub');
+stick.addEventListener('pointerdown',e=>{stickId=e.pointerId;stick.setPointerCapture(stickId);stickMove(e)});
+stick.addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickMove(e)});
+function stickMove(e){const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let x=(e.clientX-cx)/48,y=(e.clientY-cy)/48;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}touchMove.x=x;touchMove.y=y;nub.style.transform=`translate(${x*34}px,${y*34}px)`}
+function clearStick(e){if(e.pointerId===stickId){stickId=null;touchMove.x=touchMove.y=0;nub.style.transform=''}}
+stick.addEventListener('pointerup',clearStick);stick.addEventListener('pointercancel',clearStick);
+const look=document.querySelector('#look');
+look.addEventListener('pointerdown',e=>{lookId=e.pointerId;lastLook={x:e.clientX,y:e.clientY};look.setPointerCapture(lookId)});
+look.addEventListener('pointermove',e=>{if(e.pointerId!==lookId)return;player.yaw-=(e.clientX-lastLook.x)*.006;player.pitch=Math.max(-1.1,Math.min(1.1,player.pitch-(e.clientY-lastLook.y)*.005));lastLook={x:e.clientX,y:e.clientY}});
+look.addEventListener('pointerup',()=>lookId=null);look.addEventListener('pointercancel',()=>lookId=null);
+document.querySelector('#fire').addEventListener('pointerdown',e=>{e.preventDefault();shoot()});
+document.querySelector('#jump').addEventListener('pointerdown',e=>{e.preventDefault();if(player.onGround){player.vy=4.5;player.onGround=false}});
+document.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'&&player.onGround){player.vy=4.5;player.onGround=false}});
+document.addEventListener('keyup',e=>keys[e.code]=false);
+renderer.domElement.addEventListener('click',()=>{if(started&&renderer.domElement.requestPointerLock)renderer.domElement.requestPointerLock()});
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement){player.yaw-=e.movementX*.0022;player.pitch=Math.max(-1.1,Math.min(1.1,player.pitch-e.movementY*.002))}});
+document.addEventListener('mousedown',e=>{if(e.button===0&&document.pointerLockElement===renderer.domElement)shoot()});
+function start(){document.querySelector('#start').style.display='none';if(dead){location.reload();return}started=true;show('ЗАЧИСТКА НАЧАЛАСЬ');}
+document.querySelector('#begin').addEventListener('click',start);
+function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.04);last=now;if(started&&!dead){
+move(dt);fireCooldown=Math.max(0,fireCooldown-dt);
+if(!player.onGround){player.vy-=12*dt;camera.position.y+=player.vy*dt;if(camera.position.y<=1.58){camera.position.y=1.58;player.vy=0;player.onGround=true}}
+for(const r of roaches){if(!r.alive)continue;const p=r.group.position,dx=camera.position.x-p.x,dz=camera.position.z-p.z,dist=Math.hypot(dx,dz);r.phase+=dt*12;if(dist>1.05){p.x+=dx/dist*r.speed*dt;p.z+=dz/dist*r.speed*dt;r.group.rotation.y=Math.atan2(dx,dz)}else{r.attack=(r.attack||0)-dt;if(r.attack<=0){damage(8);r.attack=.9}}r.group.position.y=Math.abs(Math.sin(r.phase))*.025}
+for(let i=projectiles.length-1;i>=0;i--){projectiles[i].life-=dt;if(projectiles[i].life<=0){scene.remove(projectiles[i].mesh);projectiles.splice(i,1)}}
+}
+renderer.render(scene,camera)}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5))});
+</script></body></html>
